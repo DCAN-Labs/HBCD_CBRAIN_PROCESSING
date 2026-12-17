@@ -3,6 +3,7 @@
     "qsiprep" : [],
     "qsirecon" : ["qsiprep"],
     "hbcd_qc" : [],
+    "hbcd_gabi" : [],
     "nibabies" : ["bibsnet"],
     "nibabies_25.2.0-0f306a2f" : ["bibsnet"],
     "nibabies_25.2.0-2afa9081" : ["bibsnet"],

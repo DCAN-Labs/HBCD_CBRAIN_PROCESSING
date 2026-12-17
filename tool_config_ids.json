@@ -4,6 +4,7 @@
     "qsirecon" : 7805,
     "hbcd_qc" : 6878,
     "hbcd_ecg" : 13517,
+    "hbcd_gabi" : 13856,
     "nibabies" : 11243,
     "nibabies_25.2.0-0f306a2f" : 11317,
     "nibabies_25.2.0-2afa9081" : 11356,

@@ -3,6 +3,7 @@
     "hbcd_motion" : "session_id",
     "hbcd_qc" : "session_id",
     "made" : "SessionLabel",
+    "hbcd_gabi" : "SessionLabel",
     "mriqc" : "session_id",
     "osprey" : "SessionLabel",
     "mrsqc" : "SessionLabel",

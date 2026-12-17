@@ -822,7 +822,7 @@ def grab_json(json_config_location, pipeline_name, subject_label = None, session
     return json_contents
 
 
-def construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id, tool_config_id, data_provider_id, task_description, variable_parameters_dict, fixed_parameters_dict, all_to_keep = None):
+def construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id, tool_config_id, data_provider_id, task_description, variable_parameters_dict, fixed_parameters_dict, all_to_keep = None, status = None):
     """Constructs dictionaries needed to launch CBRAIN task
     
     Parameters
@@ -890,6 +890,9 @@ def construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id,
             'params': {}
         }
     }
+
+    if type(status) != type(None):
+        task_data['cbrain_task']['status'] = status
     
     task_data['cbrain_task']['params']['invoke'] = fixed_parameters_dict
     
@@ -1048,10 +1051,41 @@ def launch_task_concise_dict(pipeline_name, variable_parameters_dict, cbrain_api
 
         
     #Construct different dictionaries that will be sent to CBRAIN
-    task_headers, task_params, task_data = construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id, tool_config_id, data_provider_id, task_description, variable_parameters_dict, fixed_parameters_dict, all_to_keep = all_to_keep)
+    if pipeline_name == 'hbcd_gabi':
+        task_headers, task_params, task_data = construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id, tool_config_id, data_provider_id, task_description, variable_parameters_dict, fixed_parameters_dict, all_to_keep = None, status = 'Standby')
+    else:
+        task_headers, task_params, task_data = construct_generic_cbrain_task_info_dict(cbrain_api_token, group_id, user_id, tool_config_id, data_provider_id, task_description, variable_parameters_dict, fixed_parameters_dict, all_to_keep = all_to_keep)
         
     #Submit task to CBRAIN
     status, json_for_logging = submit_generic_cbrain_task(task_headers, task_params, task_data, pipeline_name)
+    return status, json_for_logging
+
+def submit_subtasks_to_serializer(cbrain_api_token, group_id, user_id, tool_config_id ="13520", data_provider_id = 710, subtask_ids = []):
+    '''Submits a list of subtask ids to the serializer tool on CBRAIN'''
+    task_description = 'CBRAIN Serializer Task'
+    task_headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    }
+    task_params = (
+        ('cbrain_api_token', cbrain_api_token),
+    )
+
+    task_data = {
+        'cbrain_task': {
+            'group_id': group_id,
+            'user_id': user_id,
+            'tool_config_id': tool_config_id,
+            'results_data_provider_id': data_provider_id,
+            'description': task_description,
+            'params': {}
+        }
+    }
+
+    if type(subtask_ids) != list:
+        raise NameError('Error: subtask_ids should be a list of integers')
+    task_data['cbrain_task']['params']['ordered_subtask_ids'] = subtask_ids
+    status, json_for_logging = submit_generic_cbrain_task(task_headers, task_params, task_data, 'CbSerializer')
     return status, json_for_logging
 
 
@@ -2558,6 +2592,7 @@ def update_processing(pipeline_name = None,
     final_subjects_ids_for_proc = [] #list of subjects that fullfill requirements for processing
     final_subjects_names_for_proc = [] #list of subjects that fullfill requirements for processing
     metadata_dicts_list = [] #list for keeping track of s3 file identifiers
+    subtask_ids = [] #list of cbrain task ids for all launched standby tasks
     subject_sessions_launched = 0
     for i, temp_subject in enumerate(registered_and_s3_names):
         for j, temp_ses in enumerate(session_dps_dict.keys()):
@@ -2835,6 +2870,12 @@ def update_processing(pipeline_name = None,
             if status == False:
                 raise ValueError('Error CBRAIN processing tasked was not submitted for {}. Issue must be resolved for processing to continue.'.format(final_subjects_names_for_proc[-1]))
             else:
+                ### extract the taskis of standby task to be submitted toCbSerializer
+                if pipeline_name == 'hbcd_gabi':
+                    subtask_ids.append(
+                        json_for_logging['returned_by_cbrain'][0]['id']
+                    )
+
                 if type(logs_directory) != type(None):
                     log_file_name = os.path.join(logs_directory, '{}_{}_UMNProcSubmission.json'.format(final_subjects_names_for_proc[-1], pipeline_name))
                     with open(log_file_name, 'w') as f:
@@ -2846,7 +2887,25 @@ def update_processing(pipeline_name = None,
             if type(max_subject_sessions_to_proc) != type(None):
                 subject_sessions_launched += 1
             
-       
+    # Submit the subtask ids to the CBRAIN serializer for the hbcd_gabi pipeline
+    if pipeline_name == 'hbcd_gabi':
+        if subtask_ids != []:
+            print('Submitting {} subtask ids to the CBRAIN serializer for the hbcd_gabi pipeline'.format(len(subtask_ids)))
+            print('Subtask ids: {}'.format(subtask_ids))
+            try:
+                status, json_for_logging = submit_subtasks_to_serializer(cbrain_api_token, group_id, user_id, tool_config_id ="13520", data_provider_id = session_dps_dict[temp_ses]['id'], subtask_ids = subtask_ids)
+            except:
+                print('Error encountered while trying to submit job for processing. This is likely a networking issue. Will try again in 5 seconds.')
+                time.sleep(5)
+                status, json_for_logging = submit_subtasks_to_serializer(cbrain_api_token, group_id, user_id, tool_config_id ="13520", data_provider_id = session_dps_dict[temp_ses]['id'], subtask_ids = subtask_ids)
+            if status == False:
+                raise ValueError('Error CBRAIN processing tasked was not submitted for {}. Issue must be resolved for processing to continue.'.format(final_subjects_names_for_proc[-1]))
+            else:
+                print('Successfully submitted {} subtask ids to the CBRAIN serializer for the hbcd_gabi pipeline'.format(len(subtask_ids)))
+                print('Json for logging: {}'.format(json_for_logging))
+        else:
+            print('No subtask ids to submit to the CBRAIN serializer for the hbcd_gabi pipeline')
+
     #################################################################################################
     #################################################################################################
     #Iterate through all subjects who were deemed ready for processing,

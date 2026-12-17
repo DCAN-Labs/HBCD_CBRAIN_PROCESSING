@@ -1,0 +1,7 @@
+{
+
+    "gabi" : {"file_naming" : {"acq-HeartRateSensor": true,
+                "recording-plx_beh.tsv.gz" : true}},
+    "scans.tsv" : {"file_naming" : {"scans.tsv" : true}}
+    
+}
